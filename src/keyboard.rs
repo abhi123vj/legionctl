@@ -76,6 +76,20 @@ impl Keyboard {
         decode_profile(&reply).ok_or_else(|| "could not read the lighting profile".into())
     }
 
+    /// Chooses between LampArray colours (true) and the stored profile (false).
+    /// Changes nothing that is stored.
+    pub fn set_live(&self, live: bool) -> Result<(), String> {
+        self.send(command(LIVE_LIGHTING, &[u8::from(!live)], PACKET as u16))
+    }
+
+    /// The colour every LED is showing now.
+    pub fn shown(&self) -> Result<Vec<(u16, Rgb)>, String> {
+        let mut reply = [0; PACKET];
+        reply[0] = REPORT_ID;
+        self.ioctl(7, &mut reply)?;
+        decode_shown(&reply).ok_or_else(|| "could not read the colours now showing".into())
+    }
+
     /// Replaces the lighting in the active profile. The keyboard remembers it.
     pub fn set_groups(&self, groups: &[Group]) -> Result<(), String> {
         self.send(encode_profile(self.profile()?, groups)?)

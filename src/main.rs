@@ -1,3 +1,5 @@
+mod lamps;
+
 use legionctl::{keyboard::Keyboard, protocol::*, system};
 use std::{env, process::ExitCode};
 
@@ -11,7 +13,10 @@ legionctl - Lenovo Legion 5 15IAX10 keyboard light and power modes
                                          SPEED is 1 to 3; up to 4 colours,
                                          or none for random colours
   legionctl brightness 0-9               0 turns the light off
-  legionctl power quiet|balanced|performance";
+  legionctl power quiet|balanced|performance
+  legionctl lamps [--layout FILE]        list the keyboard's lighting zones
+  legionctl lamps test [--save FILE]     light one zone at a time to map them
+  legionctl lamps restore                give lighting back to the keyboard";
 
 fn status() -> Result<(), String> {
     println!("Power mode:  {}", system::power_mode().unwrap_or_else(|| "unavailable".into()));
@@ -65,6 +70,7 @@ fn run(args: &[&str]) -> Result<(), String> {
             Ok(level @ 0..=9) => Keyboard::open()?.set_brightness(level)?,
             _ => return Err("brightness must be 0 to 9".into()),
         },
+        ["lamps", rest @ ..] => lamps::run(rest)?,
         ["power", mode] => system::set_power(mode)?,
         _ => return Err(format!("did not understand that command\n\n{HELP}")),
     }
