@@ -1,0 +1,2 @@
+# Lets the logged-in user control the Legion 5 Gen 10 keyboard light without sudo.
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="048d", ATTRS{idProduct}=="c195", TAG+="uaccess"

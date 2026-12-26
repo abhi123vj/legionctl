@@ -1,0 +1,9 @@
+[package]
+name = "legionctl"
+version = "0.1.0"
+edition = "2021"
+description = "Keyboard lighting and power modes for the Lenovo Legion 5 15IAX10 on Linux"
+license = "GPL-2.0-or-later"
+
+[dependencies]
+libc = "0.2"
