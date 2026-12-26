@@ -3,6 +3,8 @@
 //! Written from the "Lighting And Illumination" page (0x59) of the USB HID Usage
 //! Tables 1.6, section 26. Nothing here touches the profile stored in the keyboard.
 
+pub mod effects;
+pub mod engine;
 pub mod hid;
 pub mod lamparray;
 pub mod layout;

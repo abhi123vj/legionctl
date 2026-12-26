@@ -1,7 +1,9 @@
-//! GTK window for the same controls as the command line.
+//! GTK window: live patterns, and the same controls as the command line.
+mod studio;
+
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use legionctl::{keyboard::Keyboard, protocol::*, system};
+use legionctl::{keyboard::Keyboard, protocol::*, signals::{Event, Signals}, system};
 use std::{cell::{Cell, RefCell}, rc::Rc, time::Duration};
 
 const STATIC: u8 = 0x0B;
@@ -21,6 +23,7 @@ sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw";
 
 struct Ui {
     toasts: adw::ToastOverlay,
+    studio: Rc<studio::Studio>,
     problem: adw::PreferencesGroup,
     problem_text: adw::ActionRow,
     lighting: adw::PreferencesGroup,
@@ -74,8 +77,10 @@ impl Ui {
         brightness.set_width_request(240);
         brightness.set_draw_value(true);
         brightness.set_value_pos(gtk::PositionType::Right);
+        let toasts = adw::ToastOverlay::new();
         Rc::new(Ui {
-            toasts: adw::ToastOverlay::new(),
+            studio: studio::Studio::new(&toasts),
+            toasts,
             problem: adw::PreferencesGroup::builder().title("Keyboard unavailable").visible(false).build(),
             problem_text: adw::ActionRow::builder().use_markup(false).build(),
             lighting: adw::PreferencesGroup::builder().title("Keyboard lighting").build(),
@@ -143,12 +148,20 @@ impl Ui {
             None => glib::ControlFlow::Break,
         });
 
+        let stack = adw::ViewStack::new();
+        stack.add_titled_with_icon(&self.studio.page, Some("live"), "Live patterns", "starred-symbolic");
+        stack.add_titled_with_icon(&page, Some("keyboard"), "Keyboard and power", "input-keyboard-symbolic");
+        let switcher = adw::ViewSwitcher::builder().stack(&stack)
+            .policy(adw::ViewSwitcherPolicy::Wide).build();
+        let header = adw::HeaderBar::builder().title_widget(&switcher).build();
         let view = adw::ToolbarView::new();
-        view.add_top_bar(&adw::HeaderBar::new());
-        view.set_content(Some(&page));
+        view.add_top_bar(&header);
+        view.set_content(Some(&stack));
+        let studio = self.studio.clone();
+        app.connect_shutdown(move |_| studio.shut_down());
         self.toasts.set_child(Some(&view));
         let window = adw::ApplicationWindow::builder().application(app).title("Legion Control")
-            .default_width(620).default_height(680).content(&self.toasts).build();
+            .default_width(720).default_height(700).content(&self.toasts).build();
         window.present();
         // Otherwise the setup text takes focus and starts out selected.
         if self.problem.is_visible() {
@@ -173,6 +186,8 @@ impl Ui {
         }
         let ui = self.clone();
         self.apply.connect_clicked(move |_| {
+            // A live pattern would hide the effect.
+            ui.studio.stop_live();
             let result = Keyboard::open().and_then(|kb| kb.set_groups(&[ui.selected_group()]));
             ui.report(result, Some("Effect applied"));
         });
@@ -321,7 +336,21 @@ impl Ui {
 }
 
 fn main() -> glib::ExitCode {
+    // Before any other thread exists, so that they all leave these signals to this one.
+    let signals = Signals::catch();
     let app = adw::Application::builder().application_id("local.legionctl.Gui").build();
+    if let Ok(signals) = signals {
+        // Ending through the normal path hands the lighting back first.
+        std::thread::spawn(move || {
+            if matches!(signals.wait(None, None), Ok(Event::Signal)) {
+                glib::MainContext::default().invoke(move || {
+                    if let Some(app) = gio::Application::default() {
+                        app.quit();
+                    }
+                });
+            }
+        });
+    }
     app.connect_activate(|app| match app.active_window() {
         Some(window) => window.present(),
         None => Ui::new().build(app),

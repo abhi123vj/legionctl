@@ -3,6 +3,34 @@ use super::protocol::Lamp;
 use super::Error;
 use std::fmt;
 
+/// Where the 15IAX10 reports its 24 strips, in millimetres from the left edge.
+pub const STRIP_X_MM: [f64; 24] = [
+    9.0, 20.6, 31.6, 44.9, 57.1, 69.6, 85.2, 94.2, 109.2, 121.7, 134.2, 150.2, 161.2, 178.2, 194.0,
+    214.9, 225.9, 240.8, 253.3, 263.4, 272.1, 294.5, 317.3, 324.4,
+];
+/// Width of the area the strips cover.
+pub const WIDTH_MM: f64 = 333.0;
+
+/// Left and right edge of a strip, halfway to its neighbours.
+pub fn strip_edges(strip: usize) -> (f64, f64) {
+    let middle = |a: usize| (STRIP_X_MM[a] + STRIP_X_MM[a + 1]) / 2.0;
+    (
+        if strip == 0 { 0.0 } else { middle(strip - 1) },
+        if strip + 1 >= STRIP_X_MM.len() {
+            WIDTH_MM
+        } else {
+            middle(strip)
+        },
+    )
+}
+
+/// The strip at a distance from the left edge, or the nearest one.
+pub fn strip_at(mm: f64) -> usize {
+    (0..STRIP_X_MM.len() - 1)
+        .find(|s| mm < strip_edges(*s).1)
+        .unwrap_or(STRIP_X_MM.len() - 1)
+}
+
 /// A position on the keyboard as seen by a person. Rows count from the back and
 /// columns from the left, both starting at 1.
 #[derive(Debug, Clone, PartialEq)]
@@ -170,6 +198,17 @@ mod tests {
         assert_eq!(b.mapped(), 2);
         assert_eq!(b.place(0).unwrap().label, "Esc to F3");
         assert!(b.place(1).is_none() && b.place(99).is_none());
+    }
+
+    #[test]
+    fn strips_tile_the_whole_width() {
+        assert_eq!(strip_edges(0).0, 0.0);
+        assert_eq!(strip_edges(23).1, WIDTH_MM);
+        for (s, x) in STRIP_X_MM.into_iter().enumerate() {
+            assert_eq!(strip_at(x), s);
+            assert!(s == 23 || strip_edges(s).1 == strip_edges(s + 1).0);
+        }
+        assert_eq!((strip_at(-5.0), strip_at(999.0)), (0, 23));
     }
 
     #[test]

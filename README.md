@@ -9,7 +9,7 @@ Keyboard lighting and power modes for the Lenovo Legion 5 15IAX10 (keyboard cont
     sudo ./target/release/legionctl brightness 5
     ./target/release/legionctl power performance
 
-There is also a window with the same controls (needs the GTK 4 and libadwaita 1.7+ development packages):
+There is also a window with live patterns and the same controls (needs the GTK 4 and libadwaita 1.7+ development packages):
 
     cargo build --release --features gui
     ./target/release/legionctl-gui

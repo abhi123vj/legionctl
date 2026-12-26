@@ -12,6 +12,8 @@ One library (`src/lib.rs`) is shared by the command line (`src/main.rs`) and the
 
 ## Lighting
 
+    engine      plays a pattern on a worker thread, for the keyboard, a window, or both
+    effects     the patterns, as functions of time
     layout      where lamps are: reported coordinates and observed positions
     lamparray   enumeration, control, colour updates, update pacing
     protocol    encodes and decodes the six reports
@@ -23,6 +25,12 @@ One library (`src/lib.rs`) is shared by the command line (`src/main.rs`) and the
 - **`LampArray` owns control.** Updates fail unless `take_control` was called, and dropping it hands control back.
 - **Updates reuse one buffer.** `tests/no_alloc.rs` checks that frames do not allocate.
 - **Calls block** for the USB transfer and the update interval. A window must use them from a worker thread, never the GTK thread.
+
+## The window
+
+`src/gui.rs` holds the window and the page for stored effects and power. `src/studio.rs` holds the Live patterns page. It sends choices to `Engine` and draws the frames that come back, so it never waits for the keyboard. The engine draws 30 frames a second, and stops when nothing is showing them.
+
+Live patterns need the window open. Closing it, or ending it with a signal, hands the lighting back. After a suspend the engine opens the keyboard again; this has not been tested.
 
 ## Sources and licences
 

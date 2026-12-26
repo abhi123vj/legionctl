@@ -2,12 +2,16 @@ use crate::protocol::*;
 use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::os::fd::AsRawFd;
+use std::sync::{Mutex, PoisonError};
 
 const HID_ID: &str = "HID_ID=0003:0000048D:0000C195";
 /// Start of the lighting interface's report descriptor (usage page 0xFF89).
 const LIGHTING_DESCRIPTOR: [u8; 3] = [0x06, 0x89, 0xff];
 
 pub struct Keyboard(File);
+
+/// Keeps a request and its reply together when two threads use the keyboard.
+static BUSY: Mutex<()> = Mutex::new(());
 
 /// _IOC(READ|WRITE, 'H', nr, PACKET): HIDIOCSFEATURE is 6, HIDIOCGFEATURE is 7.
 const fn hid_ioctl(nr: u32) -> u32 {
@@ -45,11 +49,13 @@ impl Keyboard {
     }
 
     fn send(&self, mut p: Packet) -> Result<(), String> {
+        let _busy = BUSY.lock().unwrap_or_else(PoisonError::into_inner);
         self.ioctl(6, &mut p)
     }
 
     fn query(&self, cmd: u8, payload: &[u8], len: u16) -> Result<Packet, String> {
-        self.send(command(cmd, payload, len))?;
+        let _busy = BUSY.lock().unwrap_or_else(PoisonError::into_inner);
+        self.ioctl(6, &mut command(cmd, payload, len))?;
         let mut reply = [0; PACKET];
         reply[0] = REPORT_ID;
         self.ioctl(7, &mut reply)?;
@@ -86,6 +92,7 @@ impl Keyboard {
     pub fn shown(&self) -> Result<Vec<(u16, Rgb)>, String> {
         let mut reply = [0; PACKET];
         reply[0] = REPORT_ID;
+        let _busy = BUSY.lock().unwrap_or_else(PoisonError::into_inner);
         self.ioctl(7, &mut reply)?;
         decode_shown(&reply).ok_or_else(|| "could not read the colours now showing".into())
     }
