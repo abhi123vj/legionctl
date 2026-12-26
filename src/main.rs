@@ -1,9 +1,5 @@
-mod keyboard;
-mod protocol;
-
-use keyboard::Keyboard;
-use protocol::*;
-use std::{env, fs, process::{Command, ExitCode}};
+use legionctl::{keyboard::Keyboard, protocol::*, system};
+use std::{env, process::ExitCode};
 
 const HELP: &str = "\
 legionctl - Lenovo Legion 5 15IAX10 keyboard light and power modes
@@ -17,23 +13,10 @@ legionctl - Lenovo Legion 5 15IAX10 keyboard light and power modes
   legionctl brightness 0-9               0 turns the light off
   legionctl power quiet|balanced|performance";
 
-const PROFILE: &str = "/sys/firmware/acpi/platform_profile";
-
-fn read(path: &str) -> Option<String> {
-    fs::read_to_string(path).ok().map(|s| s.trim().to_string())
-}
-
 fn status() -> Result<(), String> {
-    println!("Power mode:  {}", read(PROFILE).unwrap_or_else(|| "unavailable".into()));
-    for entry in fs::read_dir("/sys/class/hwmon").into_iter().flatten().flatten() {
-        let dir = entry.path().display().to_string();
-        if read(&format!("{dir}/name")).as_deref() == Some("lenovo_wmi_other") {
-            for fan in 1..=2 {
-                if let Some(rpm) = read(&format!("{dir}/fan{fan}_input")) {
-                    println!("Fan {fan}:       {rpm} RPM");
-                }
-            }
-        }
+    println!("Power mode:  {}", system::power_mode().unwrap_or_else(|| "unavailable".into()));
+    for (fan, rpm) in system::fans() {
+        println!("Fan {fan}:       {rpm} RPM");
     }
     let kb = Keyboard::open()?;
     println!("Brightness:  {}/9", kb.brightness()?);
@@ -60,22 +43,10 @@ fn effect(name: &str, rest: &[&str]) -> Result<Group, String> {
     if colors.len() > 4 {
         return Err("use at most 4 colours".into());
     }
-    if !colors.is_empty() && matches!(name, "screw" | "rainbow") {
+    if !colors.is_empty() && has_fixed_colors(mode) {
         return Err(format!("'{name}' has fixed colours"));
     }
     Ok(Group::effect(mode, speed, colors))
-}
-
-fn power(mode: &str) -> Result<(), String> {
-    let profile = match mode {
-        "quiet" => "power-saver",
-        "balanced" | "performance" => mode,
-        _ => return Err("power mode must be quiet, balanced or performance".into()),
-    };
-    // Goes through the desktop's power service, so no root is needed.
-    let ok = Command::new("powerprofilesctl").args(["set", profile]).status()
-        .map_err(|e| format!("powerprofilesctl: {e}"))?.success();
-    if ok { Ok(()) } else { Err("could not change the power mode".into()) }
 }
 
 fn run(args: &[&str]) -> Result<(), String> {
@@ -94,7 +65,7 @@ fn run(args: &[&str]) -> Result<(), String> {
             Ok(level @ 0..=9) => Keyboard::open()?.set_brightness(level)?,
             _ => return Err("brightness must be 0 to 9".into()),
         },
-        ["power", mode] => power(mode)?,
+        ["power", mode] => system::set_power(mode)?,
         _ => return Err(format!("did not understand that command\n\n{HELP}")),
     }
     Ok(())

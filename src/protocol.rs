@@ -28,6 +28,11 @@ pub fn effect_name(mode: u8) -> &'static str {
     EFFECTS.iter().find(|e| e.1 == mode).map_or("unknown", |e| e.0)
 }
 
+/// Screw and rainbow always use the keyboard's built-in colours.
+pub fn has_fixed_colors(mode: u8) -> bool {
+    matches!(mode, 0x01 | 0x02)
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Group {
     pub mode: u8,
@@ -41,7 +46,7 @@ pub struct Group {
 
 impl Group {
     pub fn effect(mode: u8, speed: u8, colors: Vec<Rgb>) -> Self {
-        let has_colors = !matches!(mode, 0x01 | 0x02);
+        let has_colors = !has_fixed_colors(mode);
         Group {
             mode,
             speed,
