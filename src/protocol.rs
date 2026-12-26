@@ -8,6 +8,11 @@ pub const SAVE_PROFILE: u8 = 0xCB;
 pub const GET_PROFILE: u8 = 0xCC;
 pub const GET_BRIGHTNESS: u8 = 0xCD;
 pub const SET_BRIGHTNESS: u8 = 0xCE;
+/// Value 0 shows LampArray colours, 1 runs the stored profile. Undocumented: found by the
+/// Lenovo Legion Toolkit project (pull request 556) and checked on a 15IAX10.
+pub const LIVE_LIGHTING: u8 = 0xAA;
+/// Marks a report listing the colours now showing, read without sending a command.
+const SHOWN: u8 = 0x03;
 /// The firmware's own profiles address LEDs 1 to 26.
 pub const LEDS: std::ops::RangeInclusive<u16> = 1..=26;
 
@@ -28,6 +33,11 @@ pub fn effect_name(mode: u8) -> &'static str {
     EFFECTS.iter().find(|e| e.1 == mode).map_or("unknown", |e| e.0)
 }
 
+/// Screw and rainbow always use the keyboard's built-in colours.
+pub fn has_fixed_colors(mode: u8) -> bool {
+    matches!(mode, 0x01 | 0x02)
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Group {
     pub mode: u8,
@@ -41,7 +51,7 @@ pub struct Group {
 
 impl Group {
     pub fn effect(mode: u8, speed: u8, colors: Vec<Rgb>) -> Self {
-        let has_colors = !matches!(mode, 0x01 | 0x02);
+        let has_colors = !has_fixed_colors(mode);
         Group {
             mode,
             speed,
@@ -118,6 +128,21 @@ pub fn decode_profile(p: &[u8]) -> Option<Vec<Group>> {
     Some(groups)
 }
 
+/// Reads the colour each LED is showing, after brightness is applied. LEDs count from 1.
+pub fn decode_shown(p: &[u8]) -> Option<Vec<(u16, Rgb)>> {
+    if p.get(..2)? != [REPORT_ID, SHOWN] {
+        return None;
+    }
+    let end = usize::from(u16::from_le_bytes([*p.get(2)?, *p.get(3)?]));
+    let (entries, _) = p.get(4..end)?.as_chunks::<5>();
+    Some(
+        entries
+            .iter()
+            .map(|&[low, high, r, g, b]| (u16::from_le_bytes([low, high]), [r, g, b]))
+            .collect(),
+    )
+}
+
 pub fn parse_color(s: &str) -> Result<Rgb, String> {
     let named = match s {
         "red" => "ff0000",
@@ -171,6 +196,18 @@ mod tests {
         let mut p = encode_profile(1, &groups).unwrap();
         p[1] = GET_PROFILE;
         assert_eq!(decode_profile(&p).unwrap(), groups);
+    }
+
+    #[test]
+    fn decodes_shown_colours() {
+        let mut p = vec![7, 3, 14, 0, 1, 0, 0x8d, 0, 0x8d, 2, 0, 1, 2, 3];
+        p.resize(PACKET, 0);
+        let shown = decode_shown(&p).unwrap();
+        assert_eq!(shown, [(1, [0x8d, 0, 0x8d]), (2, [1, 2, 3])]);
+        p[1] = GET_PROFILE;
+        assert!(decode_shown(&p).is_none());
+        assert!(decode_shown(&[7, 3, 0xff, 0xff, 0]).is_none());
+        assert!(decode_shown(&[7, 3]).is_none());
     }
 
     #[test]
